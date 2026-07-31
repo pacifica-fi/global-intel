@@ -22,7 +22,9 @@ const LS_MAX_AGE_MS = 30 * 60 * 1000; // 30 min max staleness for localStorage
 let cachedPosture: CachedTheaterPosture | null = null;
 let fetchPromise: Promise<CachedTheaterPosture | null> | null = null;
 let lastFetchTime = 0;
+let nextRetryAt = 0;
 const REFETCH_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes (matches server TTL)
+const FAILURE_RETRY_INTERVAL_MS = 60 * 60 * 1000;
 
 function loadFromStorage(): CachedTheaterPosture | null {
   try {
@@ -52,8 +54,14 @@ if (stored) {
   console.log('[CachedTheaterPosture] Restored from localStorage (stale)');
 }
 
-export async function fetchCachedTheaterPosture(): Promise<CachedTheaterPosture | null> {
+export async function fetchCachedTheaterPosture(
+  force = false
+): Promise<CachedTheaterPosture | null> {
   const now = Date.now();
+
+  if (!force && now < nextRetryAt) {
+    return cachedPosture;
+  }
 
   // Return cached if fresh
   if (cachedPosture && !cachedPosture.stale && now - lastFetchTime < REFETCH_INTERVAL_MS) {
@@ -72,6 +80,7 @@ export async function fetchCachedTheaterPosture(): Promise<CachedTheaterPosture 
     try {
       const response = await fetch('/api/theater-posture');
       if (!response.ok) {
+        nextRetryAt = Date.now() + FAILURE_RETRY_INTERVAL_MS;
         console.warn('[CachedTheaterPosture] API error:', response.status);
         return cachedPosture; // Return stale cache on error
       }
@@ -79,6 +88,7 @@ export async function fetchCachedTheaterPosture(): Promise<CachedTheaterPosture 
       const data = await response.json();
       cachedPosture = data;
       lastFetchTime = Date.now();
+      nextRetryAt = 0;
       saveToStorage(data);
       console.log(
         '[CachedTheaterPosture] Loaded',
@@ -87,6 +97,7 @@ export async function fetchCachedTheaterPosture(): Promise<CachedTheaterPosture 
       );
       return cachedPosture;
     } catch (error) {
+      nextRetryAt = Date.now() + FAILURE_RETRY_INTERVAL_MS;
       console.error('[CachedTheaterPosture] Fetch error:', error);
       return cachedPosture; // Return stale cache on error
     } finally {

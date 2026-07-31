@@ -34,27 +34,57 @@ const CATEGORY_LABELS: Record<CategoryFilter, string> = {
   saas: 'SaaS',
 };
 
+const REFRESH_INTERVAL_MS = 5 * 60 * 1000;
+
 export class ServiceStatusPanel extends Panel {
   private services: ServiceStatus[] = [];
   private loading = true;
   private error: string | null = null;
   private filter: CategoryFilter = 'all';
   private refreshInterval: ReturnType<typeof setInterval> | null = null;
+  private isFetching = false;
+  private readonly handleVisibilityChange = (): void => {
+    if (document.visibilityState === 'hidden') {
+      this.stopAutoRefresh();
+      return;
+    }
+
+    void this.fetchStatus();
+    this.startAutoRefresh();
+  };
 
   constructor() {
     super({ id: 'service-status', title: t('panels.serviceStatus'), showCount: false });
-    void this.fetchStatus();
-    this.refreshInterval = setInterval(() => this.fetchStatus(), 60000);
+    if (document.visibilityState !== 'hidden') {
+      void this.fetchStatus();
+    }
+    this.startAutoRefresh();
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
   }
 
   public destroy(): void {
-    if (this.refreshInterval) {
-      clearInterval(this.refreshInterval);
-      this.refreshInterval = null;
-    }
+    this.stopAutoRefresh();
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+    super.destroy();
+  }
+
+  private startAutoRefresh(): void {
+    if (this.refreshInterval || document.visibilityState === 'hidden') return;
+    this.refreshInterval = setInterval(() => {
+      void this.fetchStatus();
+    }, REFRESH_INTERVAL_MS);
+  }
+
+  private stopAutoRefresh(): void {
+    if (!this.refreshInterval) return;
+    clearInterval(this.refreshInterval);
+    this.refreshInterval = null;
   }
 
   private async fetchStatus(): Promise<void> {
+    if (this.isFetching) return;
+    this.isFetching = true;
+
     try {
       const res = await fetch('/api/service-status');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -68,6 +98,7 @@ export class ServiceStatusPanel extends Panel {
       this.error = err instanceof Error ? err.message : 'Failed to fetch';
       console.error('[ServiceStatus] Fetch error:', err);
     } finally {
+      this.isFetching = false;
       this.loading = false;
       this.render();
     }

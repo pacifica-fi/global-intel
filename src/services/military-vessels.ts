@@ -10,7 +10,6 @@ import {
   registerAisCallback,
   unregisterAisCallback,
   isAisConfigured,
-  initAisStream,
   type AisPositionData,
 } from './ais';
 
@@ -511,11 +510,6 @@ export function initMilitaryVesselStream(): void {
   // Register callback with shared AIS stream
   registerAisCallback(processAisPosition);
   isTracking = true;
-
-  // Ensure AIS stream is running
-  if (isAisConfigured()) {
-    initAisStream();
-  }
 }
 
 /**

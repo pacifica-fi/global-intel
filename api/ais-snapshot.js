@@ -4,11 +4,11 @@ import { getCorsHeaders, isDisallowedOrigin } from './_cors.js';
 import { getCachedJson, setCachedJson } from './_upstash-cache.js';
 import { recordCacheTelemetry } from './_cache-telemetry.js';
 
-const CACHE_TTL_SECONDS = 8;
+const CACHE_TTL_SECONDS = 60;
 const CACHE_TTL_MS = CACHE_TTL_SECONDS * 1000;
 const CACHE_VERSION = 'v1';
 const MEMORY_CACHE_MAX_ENTRIES = 8;
-const MEMORY_FALLBACK_MAX_AGE_MS = 60 * 1000;
+const MEMORY_FALLBACK_MAX_AGE_MS = 5 * 60 * 1000;
 const memoryCache = new Map();
 const inFlightByKey = new Map();
 

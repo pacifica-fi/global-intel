@@ -117,11 +117,11 @@ export class StrategicPosturePanel extends Panel {
     });
   }
 
-  private async fetchAndRender(): Promise<void> {
+  private async fetchAndRender(force = false): Promise<void> {
     try {
       // Fetch aircraft data from server
       this.showLoadingStage('aircraft');
-      const data = await fetchCachedTheaterPosture();
+      const data = await fetchCachedTheaterPosture(force);
       if (!data || data.postures.length === 0) {
         this.showNoData();
         return;
@@ -291,7 +291,7 @@ export class StrategicPosturePanel extends Panel {
   }
 
   public refresh(): void {
-    this.fetchAndRender();
+    this.fetchAndRender(true);
   }
 
   private showNoData(): void {

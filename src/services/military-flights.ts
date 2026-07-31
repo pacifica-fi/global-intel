@@ -33,8 +33,8 @@ const HISTORY_CLEANUP_INTERVAL = 5 * 60 * 1000; // 5 minutes
 // Circuit breaker for API calls
 const breaker = createCircuitBreaker<{ flights: MilitaryFlight[]; clusters: MilitaryFlightCluster[] }>({
   name: 'Military Flight Tracking',
-  maxFailures: 3,
-  cooldownMs: 5 * 60 * 1000, // 5 minute cooldown
+  maxFailures: 2,
+  cooldownMs: 60 * 60 * 1000, // Retry persistent upstream failures hourly
   cacheTtlMs: 5 * 60 * 1000, // 5 minute cache
 });
 

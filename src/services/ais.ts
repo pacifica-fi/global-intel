@@ -8,8 +8,8 @@ const RAILWAY_SNAPSHOT_URL = wsRelayUrl
   : '';
 const VERCEL_SNAPSHOT_API = '/api/ais-snapshot';
 const LOCAL_SNAPSHOT_FALLBACK = 'http://localhost:3004/ais/snapshot';
-const SNAPSHOT_POLL_INTERVAL_MS = 10 * 1000;
-const SNAPSHOT_STALE_MS = 20 * 1000;
+const SNAPSHOT_POLL_INTERVAL_MS = 60 * 1000;
+const SNAPSHOT_STALE_MS = 2 * SNAPSHOT_POLL_INTERVAL_MS;
 const CALLBACK_RETENTION_MS = 2 * 60 * 60 * 1000; // 2 hours
 const MAX_CALLBACK_TRACKED_VESSELS = 20000;
 
@@ -67,6 +67,7 @@ const lastCallbackTimestampByMmsi = new Map<string, number>();
 let pollInterval: ReturnType<typeof setInterval> | null = null;
 let inFlight = false;
 let isPolling = false;
+let streamRequested = false;
 let lastPollAt = 0;
 let lastSequence = 0;
 
@@ -242,8 +243,28 @@ async function pollSnapshot(force = false): Promise<void> {
   }
 }
 
+function hasActiveConsumers(): boolean {
+  return streamRequested || positionCallbacks.size > 0 || hormuzCallbacks.size > 0;
+}
+
+function stopPolling(): void {
+  if (pollInterval) {
+    clearInterval(pollInterval);
+    pollInterval = null;
+  }
+  isPolling = false;
+}
+
 function startPolling(): void {
-  if (isPolling || !isAisConfigured()) return;
+  if (
+    isPolling ||
+    !isAisConfigured() ||
+    !hasActiveConsumers() ||
+    document.visibilityState === 'hidden'
+  ) {
+    return;
+  }
+
   isPolling = true;
   void pollSnapshot(true);
   pollInterval = setInterval(() => {
@@ -251,9 +272,21 @@ function startPolling(): void {
   }, SNAPSHOT_POLL_INTERVAL_MS);
 }
 
+function syncPollingState(): void {
+  if (!hasActiveConsumers() || document.visibilityState === 'hidden') {
+    stopPolling();
+    return;
+  }
+  startPolling();
+}
+
+if (isClientRuntime) {
+  document.addEventListener('visibilitychange', syncPollingState);
+}
+
 export function registerAisCallback(callback: AisCallback): void {
   positionCallbacks.add(callback);
-  startPolling();
+  syncPollingState();
 }
 
 export function unregisterAisCallback(callback: AisCallback): void {
@@ -261,27 +294,35 @@ export function unregisterAisCallback(callback: AisCallback): void {
   if (positionCallbacks.size === 0) {
     lastCallbackTimestampByMmsi.clear();
   }
+  syncPollingState();
 }
 
 export function registerHormuzCallback(callback: HormuzCallback): void {
   hormuzCallbacks.add(callback);
-  startPolling();
+  syncPollingState();
 }
 
 export function unregisterHormuzCallback(callback: HormuzCallback): void {
   hormuzCallbacks.delete(callback);
+  syncPollingState();
 }
 
 export function initAisStream(): void {
-  startPolling();
+  streamRequested = true;
+  syncPollingState();
 }
 
-export function disconnectAisStream(): void {
-  if (pollInterval) {
-    clearInterval(pollInterval);
-    pollInterval = null;
+export function disconnectAisStream(force = false): void {
+  streamRequested = false;
+  if (force) {
+    positionCallbacks.clear();
+    hormuzCallbacks.clear();
+    lastCallbackTimestampByMmsi.clear();
+    stopPolling();
+  } else {
+    syncPollingState();
   }
-  isPolling = false;
+
   inFlight = false;
   latestStatus.connected = false;
 }
@@ -300,7 +341,6 @@ export async function fetchAisSignals(): Promise<{ disruptions: AisDisruptionEve
     return { disruptions: [], density: [] };
   }
 
-  startPolling();
   const shouldRefresh = Date.now() - lastPollAt > SNAPSHOT_STALE_MS;
   if (shouldRefresh) {
     await pollSnapshot(true);

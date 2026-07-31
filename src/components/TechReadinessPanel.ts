@@ -22,7 +22,9 @@ export class TechReadinessPanel extends Panel {
   private rankings: TechReadinessScore[] = [];
   private loading = false;
   private lastFetch = 0;
+  private nextRetryAt = 0;
   private readonly REFRESH_INTERVAL = 6 * 60 * 60 * 1000; // 6 hours
+  private readonly FAILURE_RETRY_INTERVAL = 60 * 60 * 1000;
 
   constructor() {
     super({
@@ -35,6 +37,7 @@ export class TechReadinessPanel extends Panel {
 
   public async refresh(): Promise<void> {
     if (this.loading) return;
+    if (Date.now() < this.nextRetryAt) return;
     if (Date.now() - this.lastFetch < this.REFRESH_INTERVAL && this.rankings.length > 0) {
       return;
     }
@@ -45,9 +48,11 @@ export class TechReadinessPanel extends Panel {
     try {
       this.rankings = await getTechReadinessRankings();
       this.lastFetch = Date.now();
+      this.nextRetryAt = 0;
       this.setCount(this.rankings.length);
       this.render();
     } catch (error) {
+      this.nextRetryAt = Date.now() + this.FAILURE_RETRY_INTERVAL;
       console.error('[TechReadinessPanel] Error fetching data:', error);
       this.showError(t('common.failedTechReadiness'));
     } finally {
