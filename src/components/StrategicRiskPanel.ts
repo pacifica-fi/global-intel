@@ -353,8 +353,14 @@ export class StrategicRiskPanel extends Panel {
           ${displayAlerts.map(alert => {
       const hasLocation = alert.location && alert.location.lat && alert.location.lon;
       const clickableClass = hasLocation ? 'risk-alert-clickable' : '';
+      // `alert.location` is set by several different alert builders in
+      // `src/services/cross-module-integration.ts`, some of which pass through
+      // coordinates that originate in an unvalidated upstream feed. The values are
+      // coerced rather than escaped because they land in quoted `data-` attributes:
+      // a non-numeric value cannot then close the attribute, and the click handler
+      // parses them back with `parseFloat` anyway.
       const locationAttrs = hasLocation
-        ? `data-lat="${alert.location!.lat}" data-lon="${alert.location!.lon}"`
+        ? `data-lat="${Number(alert.location!.lat)}" data-lon="${Number(alert.location!.lon)}"`
         : '';
 
       return `
